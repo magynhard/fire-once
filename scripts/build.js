@@ -1,27 +1,32 @@
 /**
- * release build script
+ * Release build script (zero extra dependencies beyond terser).
+ *
+ * Usage:
+ *   node scripts/build.js         # build dist/ without bumping version
+ *   node scripts/build.js --bump  # bump patch version and build dist/
  */
-const fs = require("fs");
-const util = require('util');
-const exec = require("child_process").exec;
-const exec_prom = util.promisify(exec);
-const { spawn } = require("child_process");
-const LuckyCase = require('lucky-case');
-const chalk = require('chalk');
+const fs = require('fs');
+const path = require('path');
+const { minify } = require('terser');
 
-const build_destination_dir = './dist/';
+const rootDir = path.resolve(__dirname, '..');
+const packageJsonPath = path.join(rootDir, 'package.json');
+const sourcePath = path.join(rootDir, 'src', 'fire-once', 'fire-once.js');
+const distDir = path.join(rootDir, 'dist');
+const destFile = path.join(distDir, 'fire-once.js');
+const destMinFile = path.join(distDir, 'fire-once.min.js');
 
-const build_exclusion_markers = [
-    /\/\/<!-- MODULE -->\/\/(.*?)\/\/<!-- \/MODULE -->\/\//gs,
-    /\/\/<!-- DOC -->\/\/(.*?)\/\/<!-- \/DOC -->\/\//gs,
-]
+const buildExclusionMarkers = [
+    /\/\/<!-- MODULE -->\/\/([\s\S]*?)\/\/<!-- \/MODULE -->\/\//g,
+    /\/\/<!-- DOC -->\/\/([\s\S]*?)\/\/<!-- \/DOC -->\/\//g,
+];
 
-const version_regex = /"version":\s*"([^"]*)"/sgm;
+const versionRegex = /"version":\s*"([^"]*)"/;
 
-const release_header_template = `/**
+const releaseHeaderTemplate = `/**
  * fire-once
  *
- * Javascript library that ensures that an irregularly but frequently event is fired only once at the given period.
+ * Javascript library that ensures that an irregularly but frequently event triggered function is fired only once at the given period.
  *
  * @version {{version}}
  * @date {{date}}
@@ -31,76 +36,100 @@ const release_header_template = `/**
  */
 `;
 
-const builds = {
-    default: {
-        destination_file: build_destination_dir + 'fire-once.js',
-        destination_min_file: build_destination_dir + 'fire-once.min.js',
-        source_files: [
-            './src/fire-once/fire-once.js'
-    ]}
-}
-
-function version() {
-    const package_json = fs.readFileSync('./package.json','utf8');
-    version_regex.lastIndex = 0;
-    return version_regex.exec(package_json)[1];
-}
-
-function releaseTemplate() {
-    return release_header_template.replace('{{version}}', version()).replace('{{date}}',(new Date).toISOString());
-}
-
-function prependToFile(file, string) {
-    const org_file = fs.readFileSync(file,'utf8');
-    fs.writeFileSync(file, string + org_file);
-}
-
-function updateJsProjectVersion() {
-    let split_version = version().split('.');
-    split_version[split_version.length-1] = parseInt(split_version[split_version.length-1])+1;
-    const new_version = split_version.join('.');
-    // package.json
-    let package_json = fs.readFileSync('./package.json','utf8');
-    package_json = package_json.replace(version_regex, `"version": "${new_version}"`);
-    fs.writeFileSync('./package.json', package_json, 'utf8');
-    // project class
-    let project_js = fs.readFileSync('./src/fire-once/fire-once.js','utf8');
-    project_js = project_js.replace(/FireOnce\._version\s*=\s*"[^"]+";/gm, `FireOnce._version = "${new_version}";`)
-    fs.writeFileSync('./src/fire-once/fire-once.js', project_js, 'utf8');
-    return new_version;
-}
-
-console.log(chalk.yellow('###################################'));
-console.log(chalk.yellow('# FireOnce build script'));
-console.log(chalk.yellow('###################################'));
-console.log(`Updating version from ${version()} ...`);
-console.log(`... to version ${updateJsProjectVersion()}`);
-console.log();
-console.log('Building JS ...');
-for(let build_key of Object.keys(builds)) {
-    const build = builds[build_key];
-    console.log(` ${chalk.yellow('-')} ${LuckyCase.toSentenceCase(build_key)} ...`);
-    if (fs.existsSync(build.destination_file)) {
-        fs.unlinkSync(build.destination_file);
+function readVersion() {
+    const packageJson = fs.readFileSync(packageJsonPath, 'utf8');
+    const match = versionRegex.exec(packageJson);
+    if (!match) {
+        throw new Error('Could not find version field in package.json');
     }
-    console.log(`${chalk.yellow('    - transpile and minify')} ...`);
-    (function buildRawDestinationFile() {
-        let final_file = "";
-        build.source_files.forEach((source_file) => {
-           final_file += fs.readFileSync(source_file, 'utf8') + "\n";
-        });
-        build_exclusion_markers.forEach((regex) => {
-           final_file = final_file.replace(regex,'');
-        });
-        fs.writeFileSync(build.destination_file, releaseTemplate() + final_file);
-    })();
-    (async function createMinifiedBuilds() {
-        const terser_command = `node node_modules/terser/bin/terser ${build.destination_file} -m -c evaluate=false -o ${build.destination_min_file}`;
-        console.log(terser_command);
-        await exec_prom(terser_command).then(() => {
-            // done
-        });
-    })();
+    return match[1];
 }
 
-console.log(chalk.green('All done!'));
+function buildHeader(version) {
+    return releaseHeaderTemplate
+        .replace('{{version}}', version)
+        .replace('{{date}}', new Date().toISOString());
+}
+
+function bumpPatchVersion() {
+    const current = readVersion();
+    if (!/^\d+\.\d+\.\d+$/.test(current)) {
+        throw new Error(`Cannot auto-bump non-standard version '${current}'. Expected X.Y.Z.`);
+    }
+    const parts = current.split('.').map((n) => parseInt(n, 10));
+    parts[parts.length - 1] += 1;
+    const next = parts.join('.');
+
+    const rawPackageJson = fs.readFileSync(packageJsonPath, 'utf8');
+    const updatedPackageJson = rawPackageJson.replace(versionRegex, `"version": "${next}"`);
+    if (updatedPackageJson === rawPackageJson) {
+        throw new Error('Failed to update version in package.json');
+    }
+    fs.writeFileSync(packageJsonPath, updatedPackageJson, 'utf8');
+
+    const rawSourceJs = fs.readFileSync(sourcePath, 'utf8');
+    const versionAssignRegex = /FireOnce\._version\s*=\s*"[^"]+";/;
+    if (!versionAssignRegex.test(rawSourceJs)) {
+        throw new Error('Failed to find FireOnce._version assignment in src/fire-once/fire-once.js');
+    }
+    const updatedSourceJs = rawSourceJs.replace(versionAssignRegex, `FireOnce._version = "${next}";`);
+    fs.writeFileSync(sourcePath, updatedSourceJs, 'utf8');
+
+    return next;
+}
+
+async function main() {
+    const shouldBump = process.argv.includes('--bump');
+    const version = shouldBump ? bumpPatchVersion() : readVersion();
+    const header = buildHeader(version);
+
+    console.log(`Building fire-once v${version}${shouldBump ? ' (bumped)' : ''}...`);
+
+    fs.mkdirSync(distDir, { recursive: true });
+
+    let rawSource = fs.readFileSync(sourcePath, 'utf8');
+    for (const marker of buildExclusionMarkers) {
+        rawSource = rawSource.replace(marker, '');
+    }
+    rawSource = rawSource.trim();
+    const browserGlobalSnippet = `
+if (typeof globalThis !== 'undefined') {
+    globalThis.FireOnce = FireOnce;
+} else if (typeof window !== 'undefined') {
+    window.FireOnce = FireOnce;
+}
+`;
+    rawSource = `${rawSource}\n${browserGlobalSnippet}`;
+
+    fs.writeFileSync(destFile, `${header}${rawSource}`, 'utf8');
+
+    const result = await minify(rawSource, {
+        ecma: 2018,
+        compress: {
+            evaluate: false,
+        },
+        mangle: true,
+        keep_classnames: true,
+        format: {
+            comments: false,
+            preamble: header.trimEnd(),
+        },
+    });
+
+    if (!result.code) {
+        throw new Error('Terser produced empty output');
+    }
+
+    fs.writeFileSync(destMinFile, `${result.code}\n`, 'utf8');
+
+    const rawSize = fs.statSync(destFile).size;
+    const minSize = fs.statSync(destMinFile).size;
+    console.log(`  dist/fire-once.js     ${rawSize} B`);
+    console.log(`  dist/fire-once.min.js ${minSize} B`);
+    console.log('Done.');
+}
+
+main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});

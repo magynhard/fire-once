@@ -1,47 +1,52 @@
 {
   "name": "fire-once",
-  "version": "0.0.6",
+  "version": "0.1.0",
   "description": "Javascript library that ensures that an irregularly but frequently event triggered function is fired only once at the given period.",
   "exports": {
-    ".": "./src/fire-once/fire-once.js",
-    "./": "./src/fire-once/"
+    ".": {
+      "types": "./src/fire-once/fire-once.d.ts",
+      "default": "./src/fire-once/fire-once.js"
+    },
+    "./package.json": "./package.json",
+    "./*": "./src/fire-once/*"
   },
   "main": "src/fire-once/fire-once.js",
+  "types": "./src/fire-once/fire-once.d.ts",
   "scripts": {
-    "test": "yarn test_browser && yarn test_node",
-    "test_node": "node node_modules/jasmine/bin/jasmine.js && yarn test_node_imports",
-    "test_node_imports": "node node_modules/jasmine/bin/jasmine.js spec/imports/fire-once-spec.cjs && node node_modules/jasmine/bin/jasmine.js spec/imports/fire-once-spec.mjs",
-    "test_browser": "yarn build && node node_modules/jasmine-browser-runner/bin/jasmine-browser-runner runSpecs --browser=chrome && git checkout . && git stash pop",
-    "build": "yarn doc && node scripts/build.js",
-    "doc": "node ./scripts/doc.js",
-    "playground": "node playground.js"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p spec/types/tsconfig.json",
+    "build": "node scripts/build.js",
+    "build:release": "node scripts/build.js --bump",
+    "doc": "node ./scripts/doc.js"
   },
   "files": [
+    "CHANGELOG.md",
     "dist/fire-once.js",
-    "src/**/*",
+    "dist/fire-once.min.js",
+    "src/fire-once/**/*",
     "doc/**/*"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/magynhard/fire-once.git"
   },
-  "dependencies": {
-  },
+  "dependencies": {},
   "devDependencies": {
-    "lucky-case": "^1.1.8",
-    "jasmine": "^4.2.1",
-    "jasmine-browser-runner": "^1.1.0",
     "jsdoc": "^3.6.10",
     "jsdoc-to-markdown": "^7.1.1",
-    "terser": "^5.31.1",
-    "tmp": "^0.2.1",
-    "yarn-upgrade-all": "^0.7.1"
+    "terser": "^5.51.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "fire",
     "period",
     "event",
     "once",
+    "throttle",
+    "debounce",
     "performance",
     "browser"
   ],

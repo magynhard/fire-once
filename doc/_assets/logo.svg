@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <filter id="shB" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#0F172A" flood-opacity="0.28"/>
+    </filter>
+    <linearGradient id="bgB" x1="44" y1="44" x2="468" y2="468" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="boltB" x1="286" y1="112" x2="424" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#EF4444"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Dark slate squircle badge -->
+  <rect x="44" y="44" width="424" height="424" rx="92" fill="url(#bgB)" stroke="#334155" stroke-width="6" filter="url(#shB)"/>
+
+  <!-- Incoming rapid event bars (suppressed) -->
+  <g opacity="0.9">
+    <rect x="104" y="152" width="22" height="208" rx="11" fill="#475569"/>
+    <rect x="144" y="182" width="22" height="148" rx="11" fill="#64748B"/>
+    <rect x="184" y="206" width="22" height="100" rx="11" fill="#94A3B8"/>
+  </g>
+
+  <!-- Throttle funnel gate chevron -->
+  <polyline points="236,214 278,256 236,298" fill="none" stroke="#FB923C" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Single fired flame-amber output bolt -->
+  <polygon points="368,120 296,268 352,268 326,392 414,232 356,232" fill="url(#boltB)" stroke="#FFFBEB" stroke-width="6" stroke-linejoin="round"/>
+</svg>

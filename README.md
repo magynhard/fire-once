@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="doc/_assets/logo.png" alt="fire-once logo" width="160">
+</div>
+
 # fire-once
 
 [![npm package](https://img.shields.io/npm/v/fire-once?color=default&style=plastic&logo=npm&logoColor=red)](https://www.npmjs.com/package/fire-once)
@@ -5,77 +9,133 @@
 ![downloads](https://img.shields.io/npm/dt/fire-once?color=blue&style=plastic)
 [![License: MIT](https://img.shields.io/badge/License-MIT-gold.svg?style=plastic&logo=mit)](LICENSE)
 
-> Javascript library that ensures that an irregularly but frequently event triggered function is fired only once at the
-> given period
->
-> Can also fire at the end of the defined period of time again, if the function was called at least twice. This can be
-> very helpful to improve performance by
-> ignoring superfluous, too frequent events but always processing the last call of the event.
->
-> Available for node js and browser!
+> Zero-dependency JavaScript library for identifier-based throttling, debouncing, and one-shot execution in Node.js and browsers.
+
+Ensures that frequently triggered callbacks only run according to the configured `period` and `type` — even when multiple independent event sources share one identifier.
 
 # Contents
 
 * [Examples](#examples)
 * [Installation](#installation)
-* [Documentation](#documentation)
+* [API & Options](#documentation)
+* [TypeScript](#typescript)
 * [Contributing](#contributing)
 
 <a name="examples"></a>
 
 ## Examples
 
-### Demonstration
+### Leading + trailing (`type: 'both'`, default)
 
-If the `fire` function was called 50 times within one second (period: 1000),
-it will actually called only two times: It will be immediately be called at the first call and then once again after
-1000ms.
+If `fire` is called 50 times within one second (`period: 1000`), it fires immediately on the first call and once more with the latest callback at the end of the period:
 
 ```javascript
 const helloWorld = (name, number) => {
     console.log(`Hello ${name}, you are number ${number}!`);
-}
+};
 
 for (let i = 1; i <= 50; ++i) {
-    FireOnce.fire("hello_world_unique_id", () => {
-        helloWorld("Peter", i);
-    }, {period: 1000, fire_after: true});
+    FireOnce.fire('hello_world_unique_id', () => {
+        helloWorld('Peter', i);
+    }, { period: 1000, type: 'both' });
 }
 
 //    0ms => Hello Peter, you are number 1!
 // 1000ms => Hello Peter, you are number 50!
 ```
 
-### Scroll event
+### Scroll event (`type: 'start'`)
 
-In this example we want to limit the scroll event to be only fired a maximum of twice per second.
+Limit the scroll handler to fire immediately at most once per 500 ms without a trailing call:
 
 ```javascript
-addEventListener("scroll", (event) => {
-    FireOnce.fire("scroll_limiter", () => {
-        console.log("Scrolling ...");
-    }, {period: 500});
+addEventListener('scroll', () => {
+    FireOnce.fire('scroll_limiter', () => {
+        console.log('Scrolling...');
+    }, { period: 500, type: 'start' });
 });
-
-//   0ms => Scrolling ...
-// 500ms => Scrolling ...
 ```
 
-### Several event sources
+### Trailing only (`type: 'end'`)
 
-By specifying a unique identifier, you can also combine several event sources.
+Run only the latest callback at the end of a fixed 200 ms window:
+
+```javascript
+window.addEventListener('resize', () => {
+    FireOnce.fire('resize_end', () => {
+        console.log('Resize window ended');
+    }, { period: 200, type: 'end' });
+});
+```
+
+### Debounce (`type: 'debounce'`) with `max_wait`
+
+Reset the timer on every call and fire only once 300 ms after the last call — or at least every 1000 ms during continuous typing:
+
+```javascript
+input.addEventListener('input', (event) => {
+    FireOnce.fire('search_input', () => {
+        runSearch(event.target.value);
+    }, { period: 300, type: 'debounce', max_wait: 1000 });
+});
+```
+
+### Function wrapper (`FireOnce.wrap`)
+
+Wrap a callback directly with forwarded `this` and arguments (and optional shared identifier):
+
+```javascript
+const search = FireOnce.wrap((query) => {
+    runSearch(query);
+}, { period: 300, type: 'debounce' });
+
+search('fire');
+search.isPending(); // => true
+search.flush();
+search.cancel();
+
+// Shared identifier across wrappers
+const save = FireOnce.wrap('autosave', (doc) => persist(doc), { period: 500, type: 'end' });
+```
+
+### One-shot guard (`FireOnce.once`)
+
+Run a callback at most once for an identifier until explicitly reset with `cancel()` or `cancelAll()`:
+
+```javascript
+FireOnce.once('init_sdk', () => initSdk()); // => true
+FireOnce.once('init_sdk', () => initSdk()); // => false
+FireOnce.getRemainingMs('init_sdk');        // => Infinity
+FireOnce.cancel('init_sdk');                // allow running again
+```
+
+### Error handling (`on_error`)
+
+Catch synchronous throws (immediate or delayed) and rejected Promises without unhandled timer exceptions:
+
+```javascript
+FireOnce.fire('sync', () => riskyOperation(), {
+    period: 500,
+    type: 'debounce',
+    on_error: (err) => console.error('Sync failed:', err),
+});
+```
+
+### Combining multiple event sources
+
+By sharing a single string (or `Symbol`) identifier, separate event sources are rate-limited together:
 
 ```javascript
 const myEventTriggeredFun = () => {
-    console.log("Triggered!");
+    console.log('Triggered!');
 };
 
-element.on("click", (event) => {
-    FireOnce.fire("my_event_limiter", myEventTriggeredFun, {period: 500});
+element.addEventListener('click', () => {
+    FireOnce.fire('my_event_limiter', myEventTriggeredFun, { period: 500 });
 });
 
-WebSocket.on("push", (event) => {
-    FireOnce.fire("my_event_limiter", myEventTriggeredFun, {period: 500});
+webSocket.addEventListener('push', () => {
+    FireOnce.fire('my_event_limiter', myEventTriggeredFun, { period: 500 });
 });
 ```
 
@@ -83,69 +143,73 @@ WebSocket.on("push", (event) => {
 
 ## Installation
 
-### Option 1: node js - yarn
-
-In your project root directory execute the following command:
+### Node.js — yarn
 
 ```bash
 yarn add fire-once
 ```
 
-### Option 2: node js - npm
-
-In your project root directory execute the following command:
+### Node.js — npm
 
 ```bash
 npm install fire-once
 ```
 
-### Option 3: Browser
+### Browser
 
-`fire-once` is available in normal and minified version.
-
-If you are unsure, us the normal version, that includes jsdocs and improves developer experience. The minified version
-is only intended for productive use.
-
-Download the `fire-once.js` or `fire-once.min.js` at
-the [release page](https://github.com/magynhard/fire-once/releases) and
-put it in an appropriate folder, e.g. `js/lib`
-and reference it with an script tag in your project:
+Download `fire-once.js` or `fire-once.min.js` from the [release page](https://github.com/magynhard/fire-once/releases), place it in e.g. `js/lib/`, and include it via script tag:
 
 ```html
-
-<script type="text/javascript" src="js/lib/fire-once.js"></script>
+<script type="text/javascript" src="js/lib/fire-once.min.js"></script>
 ```
 
-If you are using a packager, you should add the source file to your build pipeline.
+The browser bundle exposes `FireOnce` globally (attached to `globalThis.FireOnce`, falling back to `window.FireOnce`). Use `fire-once.js` during development if you prefer unminified code with JSDoc comments.
 
 <a name="documentation"></a>
 
-## Documentation
+## API & Options
 
-```javascript
-  FireOnce.fire(identifier, func, options)
-```
+* `FireOnce.fire(identifier, func, options)` → `boolean` (`true` if fired synchronously, `false` if queued or suppressed)
+* `FireOnce.once(identifier, func, options)` → `boolean` (runs `func` once until canceled; `options.on_error` supported)
+* `FireOnce.wrap(func, options)` / `FireOnce.wrap(identifier, func, options)` → wrapped function with `.identifier`, `.cancel()`, `.flush()`, `.isPending()`, `.isActive()`, `.getRemainingMs()`
+* `FireOnce.cancel(identifier)` → `boolean` (cancels pending execution and clears cooldown or `once` state)
+* `FireOnce.cancelAll()` → `number` (clears every active, `once`, or pending identifier)
+* `FireOnce.flush(identifier)` → `boolean` (runs the queued callback immediately)
+* `FireOnce.isPending(identifier)` → `boolean`
+* `FireOnce.isActive(identifier)` → `boolean`
+* `FireOnce.getRemainingMs(identifier)` → `number` (`0` when inactive, `Infinity` for `once`)
+* `FireOnce.getActiveIdentifiers()` → `Array<string | symbol>`
+* `FireOnce.getVersion()` → `string`
+* `FireOnce.TYPES` → `['both', 'start', 'end', 'debounce']`
 
 ### Options
 
-| Option   | Type   | Default | Description                                                                                          |
-|----------|--------|---------|------------------------------------------------------------------------------------------------------|
-| `period` | number | 1000    | In which period should the given function fired once                                                 |
-| `type`   | string | 'both'  | 'both' Call the first and last call (if at least 2 calls) of the period at the beginning and the end. |
-| TODO:    |        |         | 'start' Call only the first of the period at the beginning end surpress all calls until the end.     |
-| TODO:    |        |         | 'end' Call only the last call of the period at the end of the period.                                |
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `period` | `number` | `1000` | Window duration in milliseconds (finite number `>= 0`). |
+| `type` | `'both' \| 'start' \| 'end' \| 'debounce'` | `'both'` | `'both'`: first and last call per period. `'start'`: first call only. `'end'`: last call at end of fixed window. `'debounce'`: last call `period` ms after activity stops. |
+| `max_wait` | `number \| undefined` | `undefined` | For `'debounce'` only: guarantees execution at most `max_wait` ms after the first call in a continuous burst (finite number `>= 0`). Omitting it on a later call in the same burst preserves the active cap. |
+| `on_error` | `((error: unknown) => void) \| undefined` | `undefined` | Optional handler invoked for synchronous throws (immediate or delayed timer) and rejected Promises returned by callbacks. On trailing/debounced updates, the latest call's handler applies (omitting it clears the previous handler). |
 
-<a name="documentation_jsdoc"></a>
+`identifier` accepts any non-empty `string` or `symbol`. Internal state is stored in a `Map` (safe against `Object.prototype` keys) and automatically cleaned up after cooldown expires (with `.unref()` on idle Node.js cleanup timers). Timers use a monotonic clock (`performance.now()`) when available and safely chunk delays exceeding the 32-bit `setTimeout` limit (`2147483647` ms).
 
-### jsdoc
+* `period: 0` executes synchronously for `'both'` / `'start'` and asynchronously (`setTimeout(..., 0)`) for `'end'` / `'debounce'`.
+* `flush(id)` on a `'both'` entry runs the pending callback synchronously and starts a new cooldown window; on `'end'` / `'debounce'` entries it clears the entry immediately.
+* `FireOnce.wrap()` validates and snapshots `options` eagerly (so later mutations to the passed options object have no effect) and exposes a read-only `.identifier`.
+* Avoid mixing different `type` modes on the same active identifier: `'debounce'` replaces existing timers; `'end'` keeps its existing timer only if already in `'end'` mode; `'start'` keeps an existing `'start'` / `'both'` cooldown and clears `'end'` / `'debounce'` entries; `'both'` shortens an existing pending timer (or sets one if none is queued yet). `once` entries stay locked until `cancel()` / `cancelAll()` (or replacement by `fire()`).
 
-Check out the *jsdoc* documentation [here](doc/fire-once.jsdoc.md).
+### JSDoc
+
+Check out the full generated JSDoc reference in [doc/fire-once.jsdoc.md](doc/fire-once.jsdoc.md).
+
+<a name="typescript"></a>
+
+## TypeScript
+
+Optional TypeScript declarations are bundled in `src/fire-once/fire-once.d.ts` and referenced via `package.json` (`types` / `exports`).
 
 <a name="contributing"></a>
 
 ## Contributing
 
-Bug reports and pull requests are welcome on GitHub at https://github.com/magynhard/fire-once. This project is intended
-to be a safe, welcoming space for collaboration, and contributors are expected to adhere to
-the [Contributor Covenant](http://contributor-covenant.org) code of conduct.
-
+Bug reports and pull requests are welcome on GitHub at https://github.com/magynhard/fire-once. This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the [Contributor Covenant](http://contributor-covenant.org) code of conduct.
